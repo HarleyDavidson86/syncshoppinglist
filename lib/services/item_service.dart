@@ -1,26 +1,36 @@
-class ShoppingitemService {
-  final List<String> _items = <String>[];
+import 'package:syncshoppinglist/entities/shopping_item.dart';
 
-  void addItem(String newItem) {
-    if (!_items.contains(newItem)) {
-      _items.add(newItem);
+class ShoppingitemService {
+  final List<ShoppingItem> _items = <ShoppingItem>[];
+
+  void addItem(String newItemName) {
+    for (var shoppingItem in _items) {
+      if (shoppingItem.name == newItemName) {
+        //Item already in list.
+        return;
+      }
     }
+    //TODO Send to backend
+    ShoppingItem newItem = ShoppingItem();
+    newItem.name = newItemName;
+    _items.add(newItem);
   }
 
-  String getItemAtIndex(int index) {
+  ShoppingItem getItemAtIndex(int index) {
     return _items.elementAt(index);
   }
 
-  void updateItem(String oldName, String newName) {
-    var indexOfItem = _items.indexOf(oldName);
-    if (indexOfItem != -1) {
-      _items.removeAt(indexOfItem);
-      _items.insert(indexOfItem, newName);
-    }
+  void updateItem(ShoppingItem item) {
+    //var indexOfItem = _items.indexOf(oldName);
+    //if (indexOfItem != -1) {
+    //  _items.removeAt(indexOfItem);
+    //  _items.insert(indexOfItem, newName);
+    //}
   }
 
-  void deleteItem(String name) {
-    _items.remove(name);
+  void deleteItem(ShoppingItem item) {
+    //_items.remove(name);
+    _items.remove(item);
   }
 
   int get itemCount => _items.length; 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:syncshoppinglist/entities/shopping_item.dart';
 import 'package:syncshoppinglist/screens/home/shoppingitem_card.dart';
 import 'package:syncshoppinglist/services/item_service.dart';
 import 'package:syncshoppinglist/shared/input_dialog.dart';
@@ -23,26 +24,27 @@ class _HomeState extends State<Home> {
     }
   }
 
-  void removeItemFromList(String name) {
+  void removeItemFromList(ShoppingItem item) {
     setState(() {
-      service.deleteItem(name);
+      service.deleteItem(item);
     });
   }
 
-  void editItem(String name) {
+  void editItem(ShoppingItem item) {
     InputDialog.show(
       context: context,
       title: "Edit Item",
-      initialValue: name
+      initialValue: item.name
     ).then((newName) {
       if (newName != null && newName.isNotEmpty) {
         setState(() {
-          service.updateItem(name, newName);
+          item.name = newName;
+          service.updateItem(item);
         });
       }
     });
     setState(() {
-      service.updateItem(name, name);
+      service.updateItem(item);
     });
   }
 
