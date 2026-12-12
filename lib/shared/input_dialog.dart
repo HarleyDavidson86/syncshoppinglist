@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/shared/styled_text.dart';
 
 const _defaultCancelText = 'Abbruch';

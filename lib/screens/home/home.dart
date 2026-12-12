@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/entities/shopping_item.dart';
 import 'package:syncshoppinglist/screens/home/shoppingitem_card.dart';
 import 'package:syncshoppinglist/services/item_service.dart';

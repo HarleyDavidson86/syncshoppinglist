@@ -1,0 +1,29 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+Flutter shopping-list app (Flutter 3.50, Dart SDK ^3.14.2). The goal is to sync items with a REST API so several people can share one list. **The backend sync does not exist yet**: items live only in memory (see the `//TODO Send to backend` in `lib/services/item_service.dart`). Platform folders present: `android/`, `linux/`, `web/`.
+
+## Commands
+
+```bash
+flutter pub get                 # install dependencies
+flutter run -d linux            # run (or -d chrome / an Android device)
+flutter analyze                 # lint (flutter_lints via analysis_options.yaml)
+flutter test                    # run tests (no test/ directory exists yet)
+flutter test test/foo_test.dart # run a single test file
+flutter test --plain-name "name" # run a single test by name
+```
+
+## Architecture
+
+- `lib/main.dart` starts a `MaterialApp` with `primaryTheme` and `Home` as the only screen. The `Sandbox` widget there is an unused scratch widget.
+- **State**: no state-management package. `_HomeState` (`lib/screens/home/home.dart`) owns a `ShoppingitemService` instance and wraps every service call in `setState`. Callbacks (`removeItemFromList`, `editItem`) are passed down to `ShoppingitemCard`.
+- **Service** (`lib/services/item_service.dart`): an in-memory `List<ShoppingItem>`. `addItem` takes a name and ignores duplicates by name. `updateItem` is currently a no-op stub: edits work only because `Home` changes the `ShoppingItem` object in place. This service is where REST sync is meant to go.
+- **Entity** (`lib/entities/shopping_item.dart`): a mutable class with `id`, `name`, `createDate` (string). It has no serialization yet.
+- Import `package:material_ui/material_ui.dart`, not the deprecated `package:flutter/material.dart`.
+- **UI kit** (`lib/shared/`): use `StyledText` / `StyledHeading` / `StyledTitle` (Google Fonts Kanit on top of theme text styles) instead of a bare `Text`. `InputDialog.show(...)` returns `Future<String?>`, with `null` on cancel. It is used for both adding and editing.
+- **Theme** (`lib/theme.dart`): a dark theme. Colors are static fields on `AppColors`. Reference them instead of hard-coding colors.
+- The UI text is German (e.g. "Einkaufsliste", "Abbruch").
