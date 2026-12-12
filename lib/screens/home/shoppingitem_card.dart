@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/entities/shopping_item.dart';
 import 'package:syncshoppinglist/shared/styled_text.dart';
-import 'package:syncshoppinglist/theme.dart';
 
 class ShoppingitemCard extends StatelessWidget {
   const ShoppingitemCard(this.item, this.deleteItem, this.editItem, {super.key});
@@ -23,7 +22,8 @@ class ShoppingitemCard extends StatelessWidget {
               const Expanded(child: SizedBox()),
               IconButton(
                 onPressed: (){deleteItem(item);}, 
-                icon: Icon(Icons.shopping_cart, color: AppColors.textColor),
+                icon: Icon(Icons.shopping_cart,
+                    color: Theme.of(context).textTheme.bodyMedium?.color),
               ),
             ],
           ),

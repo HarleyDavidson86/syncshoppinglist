@@ -1,12 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/entities/shopping_item.dart';
 import 'package:syncshoppinglist/screens/home/shoppingitem_card.dart';
+import 'package:syncshoppinglist/screens/settings/settings.dart';
 import 'package:syncshoppinglist/services/item_service.dart';
+import 'package:syncshoppinglist/services/settings_service.dart';
 import 'package:syncshoppinglist/shared/input_dialog.dart';
 import 'package:syncshoppinglist/shared/styled_text.dart';
 
 class Home extends StatefulWidget {
-  const Home({super.key});
+  const Home({super.key, required this.settings});
+
+  final SettingsService settings;
 
   @override
   State<Home> createState() => _HomeState();
@@ -48,11 +52,24 @@ class _HomeState extends State<Home> {
     });
   }
 
+  void openSettings() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Settings(settings: widget.settings),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const StyledTitle("Einkaufsliste"),
+        actions: [
+          IconButton(
+            tooltip: 'Einstellungen',
+            icon: const Icon(Icons.settings),
+            onPressed: openSettings,
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: addItemToList,
