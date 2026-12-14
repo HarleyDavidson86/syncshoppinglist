@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// App settings, persisted on the device.
 ///
 /// Theme mode and API address are stored with shared_preferences; the API key
-/// goes to flutter_secure_storage (Android Keystore, libsecret on Linux).
+/// goes to flutter_secure_storage (Android Keystore, browser storage on Web).
 class SettingsService extends ChangeNotifier {
   SettingsService({
     SharedPreferencesAsync? prefs,

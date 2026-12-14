@@ -14,13 +14,13 @@ Synchronization is not implemented yet; items are currently only kept in memory.
 - Flutter 3.50 or newer (Dart SDK ^3.14.2)
 - For Android builds: Android SDK (Gradle 9.5, Android Gradle Plugin 9.3, Java 17)
 
-Supported platforms: Android, Linux, Web.
+Supported platforms: Android (main target) and Web.
 
 ## Development
 
 ```bash
 flutter pub get          # install dependencies
-flutter run -d linux     # run on Linux (or -d chrome, or an Android device)
+flutter run              # run on a connected Android device or emulator (or -d chrome)
 flutter analyze          # lint
 flutter test             # run tests
 flutter build apk        # build Android APK
