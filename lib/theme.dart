@@ -26,14 +26,14 @@ const _dark = _Palette(
   background: Color.fromRGBO(35, 35, 35, 1),
   surface: Color.fromRGBO(45, 45, 45, 1),
   title: Color.fromRGBO(200, 200, 200, 1),
-  text: Color.fromRGBO(150, 150, 150, 1),
+  text: Color.fromRGBO(185, 185, 185, 1),
 );
 
 const _light = _Palette(
   background: Color.fromRGBO(240, 240, 240, 1),
   surface: Color.fromRGBO(255, 255, 255, 1),
   title: Color.fromRGBO(40, 40, 40, 1),
-  text: Color.fromRGBO(80, 80, 80, 1),
+  text: Color.fromRGBO(55, 55, 55, 1),
 );
 
 final ThemeData darkTheme = _buildTheme(Brightness.dark, _dark);
