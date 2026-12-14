@@ -1,5 +1,5 @@
 class ShoppingItem {
   int id = 0;
   String name = "";
-  String createDate = "";
+  String createDatetime = "";
 }
