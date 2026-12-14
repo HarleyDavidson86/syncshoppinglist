@@ -1,72 +1,75 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/shared/styled_text.dart';
 
-const _defaultCancelText = 'Abbruch';
-const _defaultOkText = 'OK';
-const _defaultTitle = 'Enter Text';
-
-/// https://medium.com/@alexey.inkin/announcing-input-dialog-package-for-flutter-df590924e884
-/// A widget to prompt user for a string.
+/// A dialog that asks for a single line of text.
+///
+/// Based on https://medium.com/@alexey.inkin/announcing-input-dialog-package-for-flutter-df590924e884
 class InputDialog extends StatefulWidget {
-  /// The text for the button to close the dialog without returning the text.
-  final String cancelText;
-
-  /// The text for the button to close the dialog and return the text.
-  final String okText;
+  const InputDialog({
+    super.key,
+    required this.title,
+    this.initialValue = '',
+    this.cancelText = 'Abbruch',
+    this.okText = 'OK',
+  });
 
   /// The dialog title.
   final String title;
 
+  /// The text the field starts with.
   final String initialValue;
 
-  ///
-  const InputDialog({
-    super.key,
-    this.cancelText = _defaultCancelText,
-    this.okText = _defaultOkText,
-    this.title = _defaultTitle,
-    this.initialValue = '',
-  });
+  /// The label of the button that closes the dialog without a result.
+  final String cancelText;
 
-  /// Shows the dialog and returns the input string or `null` on cancel.
+  /// The label of the button that closes the dialog and returns the text.
+  final String okText;
+
+  /// Shows the dialog and returns the trimmed input, or `null` on cancel.
+  ///
+  /// The result is never empty: OK stays disabled while the field is blank.
   static Future<String?> show({
     required BuildContext context,
-    String cancelText = _defaultCancelText,
-    String okText = _defaultOkText,
-    String title = _defaultTitle,
+    required String title,
     String initialValue = '',
-  }) async {
-    return showDialog(
+    String cancelText = 'Abbruch',
+    String okText = 'OK',
+  }) {
+    return showDialog<String>(
       context: context,
       builder: (_) => InputDialog(
-        cancelText: cancelText,
-        okText: okText,
         title: title,
         initialValue: initialValue,
+        cancelText: cancelText,
+        okText: okText,
       ),
     );
   }
 
   @override
   State<InputDialog> createState() => _InputDialogState();
-
-  @override
-  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
-    super.debugFillProperties(properties);
-    properties.add(StringProperty('cancelText', cancelText));
-    properties.add(StringProperty('okText', okText));
-    properties.add(StringProperty('title', title));
-  }
 }
 
 class _InputDialogState extends State<InputDialog> {
-  final _controller = TextEditingController();
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialValue)
+        ..selection = TextSelection(
+          baseOffset: 0,
+          extentOffset: widget.initialValue.length,
+        );
+
+  String get _value => _controller.text.trim();
+
+  void _submit() {
+    if (_value.isNotEmpty) {
+      Navigator.pop(context, _value);
+    }
+  }
 
   @override
-  void initState() {
-    super.initState();
-    _controller.text = widget.initialValue;
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -76,32 +79,23 @@ class _InputDialogState extends State<InputDialog> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        onSubmitted: (_) => _ok(),
+        textCapitalization: TextCapitalization.sentences,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
       ),
-      actions: <Widget>[
-        ElevatedButton(
-          onPressed: () {
-            setState(() {
-              Navigator.pop(context);
-            });
-          },
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
           child: StyledText(widget.cancelText),
         ),
-        ElevatedButton(
-          onPressed: _ok,
-          child: StyledText(widget.okText),
+        ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) => FilledButton(
+            onPressed: _value.isEmpty ? null : _submit,
+            child: StyledText(widget.okText),
+          ),
         ),
       ],
     );
-  }
-
-  void _ok() {
-    Navigator.pop(context, _controller.text);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
   }
 }

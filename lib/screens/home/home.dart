@@ -20,7 +20,10 @@ class _HomeState extends State<Home> {
   ShoppingitemService service = ShoppingitemService();
 
   void addItemToList() async {
-    var result = await InputDialog.show(context: context);
+    var result = await InputDialog.show(
+      context: context,
+      title: "Neuer Eintrag",
+    );
     if (result != null) {
       setState(() {
         service.addItem(result);
@@ -37,25 +40,22 @@ class _HomeState extends State<Home> {
   void editItem(ShoppingItem item) {
     InputDialog.show(
       context: context,
-      title: "Edit Item",
-      initialValue: item.name
+      title: "Eintrag bearbeiten",
+      initialValue: item.name,
     ).then((newName) {
-      if (newName != null && newName.isNotEmpty) {
+      if (newName != null) {
         setState(() {
           item.name = newName;
           service.updateItem(item);
         });
       }
     });
-    setState(() {
-      service.updateItem(item);
-    });
   }
 
   void openSettings() {
-    Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => Settings(settings: widget.settings),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => Settings(settings: widget.settings)),
+    );
   }
 
   @override
@@ -83,7 +83,10 @@ class _HomeState extends State<Home> {
               child: ListView.builder(
                 itemBuilder: (_, index) {
                   return ShoppingitemCard(
-                      service.getItemAtIndex(index), removeItemFromList, editItem);
+                    service.getItemAtIndex(index),
+                    removeItemFromList,
+                    editItem,
+                  );
                 },
                 itemCount: service.itemCount,
               ),

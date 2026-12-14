@@ -8,10 +8,12 @@ class StyledText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text,
-        style: GoogleFonts.kanit(
-          textStyle: Theme.of(context).textTheme.bodyMedium,
-        ));
+    return Text(
+      text,
+      style: GoogleFonts.kanit(
+        textStyle: Theme.of(context).textTheme.bodyMedium,
+      ),
+    );
   }
 }
 
@@ -22,9 +24,12 @@ class StyledHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text.toUpperCase(),
-        style: GoogleFonts.kanit(
-            textStyle: Theme.of(context).textTheme.headlineMedium));
+    return Text(
+      text.toUpperCase(),
+      style: GoogleFonts.kanit(
+        textStyle: Theme.of(context).textTheme.headlineMedium,
+      ),
+    );
   }
 }
 
@@ -35,8 +40,11 @@ class StyledTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text.toUpperCase(),
-        style: GoogleFonts.kanit(
-            textStyle: Theme.of(context).textTheme.titleMedium));
+    return Text(
+      text.toUpperCase(),
+      style: GoogleFonts.kanit(
+        textStyle: Theme.of(context).textTheme.titleMedium,
+      ),
+    );
   }
 }
