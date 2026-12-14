@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 class AppColors {
-  static const Color primaryColor = Color.fromRGBO(162, 29, 19, 1);
-  static const Color primaryAccent = Color.fromRGBO(120, 14, 14, 1);
+  static const Color primaryColor = Color.fromRGBO(30, 90, 170, 1);
   static const Color successColor = Color.fromRGBO(9, 149, 110, 1);
   static const Color highlightColor = Color.fromRGBO(212, 172, 13, 1);
 }
@@ -59,11 +58,7 @@ ThemeData _buildTheme(Brightness brightness, _Palette p) {
     iconTheme: IconThemeData(color: p.text),
 
     textTheme: TextTheme(
-      bodyMedium: TextStyle(
-        color: p.text,
-        fontSize: 16,
-        letterSpacing: 1,
-      ),
+      bodyMedium: TextStyle(color: p.text, fontSize: 16, letterSpacing: 1),
       headlineMedium: TextStyle(
         color: p.title,
         fontSize: 16,
