@@ -8,48 +8,40 @@ import 'package:syncshoppinglist/shared/input_dialog.dart';
 import 'package:syncshoppinglist/shared/styled_text.dart';
 
 class Home extends StatefulWidget {
-  const Home({super.key, required this.settings});
+  const Home({super.key, required this.settings, required this.items});
 
   final SettingsService settings;
+  final ShoppingitemService items;
 
   @override
   State<Home> createState() => _HomeState();
 }
 
 class _HomeState extends State<Home> {
-  ShoppingitemService service = ShoppingitemService();
+  ShoppingitemService get service => widget.items;
 
-  void addItemToList() async {
-    var result = await InputDialog.show(
+  Future<void> addItemToList() async {
+    final name = await InputDialog.show(
       context: context,
       title: "Neuer Eintrag",
     );
-    if (result != null) {
-      setState(() {
-        service.addItem(result);
-      });
+    if (name != null) {
+      await service.addItem(name);
     }
   }
 
-  void removeItemFromList(ShoppingItem item) {
-    setState(() {
+  Future<void> removeItemFromList(ShoppingItem item) =>
       service.deleteItem(item);
-    });
-  }
 
-  void editItem(ShoppingItem item) {
-    InputDialog.show(
+  Future<void> editItem(ShoppingItem item) async {
+    final newName = await InputDialog.show(
       context: context,
       title: "Eintrag bearbeiten",
       initialValue: item.name,
-    ).then((newName) {
-      if (newName != null) {
-        setState(() {
-          item.name = newName;
-          service.updateItem(item);
-        });
-      }
-    });
+    );
+    if (newName != null) {
+      await service.renameItem(item, newName);
+    }
   }
 
   void openSettings() {
@@ -80,15 +72,19 @@ class _HomeState extends State<Home> {
         child: Column(
           children: [
             Expanded(
-              child: ListView.builder(
-                itemBuilder: (_, index) {
-                  return ShoppingitemCard(
-                    service.getItemAtIndex(index),
-                    removeItemFromList,
-                    editItem,
+              child: ListenableBuilder(
+                listenable: service,
+                builder: (context, _) {
+                  final items = service.items;
+                  return ListView.builder(
+                    itemCount: items.length,
+                    itemBuilder: (_, index) => ShoppingitemCard(
+                      items[index],
+                      removeItemFromList,
+                      editItem,
+                    ),
                   );
                 },
-                itemCount: service.itemCount,
               ),
             ),
           ],

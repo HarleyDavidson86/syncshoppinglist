@@ -1,19 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/screens/home/home.dart';
+import 'package:syncshoppinglist/services/item_service.dart';
 import 'package:syncshoppinglist/services/settings_service.dart';
 import 'package:syncshoppinglist/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = SettingsService();
-  await settings.load();
-  runApp(App(settings: settings));
+  final items = ShoppingitemService();
+  await Future.wait([settings.load(), items.load()]);
+  runApp(App(settings: settings, items: items));
 }
 
 class App extends StatelessWidget {
-  const App({super.key, required this.settings});
+  const App({super.key, required this.settings, required this.items});
 
   final SettingsService settings;
+  final ShoppingitemService items;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +26,7 @@ class App extends StatelessWidget {
         theme: lightTheme,
         darkTheme: darkTheme,
         themeMode: settings.themeMode,
-        home: Home(settings: settings),
+        home: Home(settings: settings, items: items),
       ),
     );
   }

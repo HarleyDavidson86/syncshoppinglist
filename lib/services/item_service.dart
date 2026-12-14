@@ -1,37 +1,63 @@
+import 'package:flutter/foundation.dart';
 import 'package:syncshoppinglist/entities/shopping_item.dart';
+import 'package:syncshoppinglist/services/local_item_store.dart';
 
-class ShoppingitemService {
-  final List<ShoppingItem> _items = <ShoppingItem>[];
+/// The shopping list. Every change is applied and saved locally first and
+/// marked with a [SyncState], so it can be sent to the server later.
+class ShoppingitemService extends ChangeNotifier {
+  ShoppingitemService({LocalItemStore? store})
+    : _store = store ?? LocalItemStore();
 
-  void addItem(String newItemName) {
-    for (var shoppingItem in _items) {
-      if (shoppingItem.name == newItemName) {
-        //Item already in list.
-        return;
-      }
+  final LocalItemStore _store;
+  List<ShoppingItem> _items = [];
+
+  /// Items to show: everything except those waiting to be deleted.
+  List<ShoppingItem> get items => List.unmodifiable(
+    _items.where((item) => item.syncState != SyncState.pendingDelete),
+  );
+
+  /// Items that still have to be sent to the server.
+  int get pendingCount =>
+      _items.where((item) => item.syncState != SyncState.synced).length;
+
+  Future<void> load() async {
+    _items = await _store.load();
+    notifyListeners();
+  }
+
+  /// Adds an item, unless a visible item with the same name exists.
+  Future<void> addItem(String name) async {
+    if (items.any((item) => item.name == name)) {
+      return;
     }
-    //TODO Send to backend
-    ShoppingItem newItem = ShoppingItem();
-    newItem.name = newItemName;
-    _items.add(newItem);
+    _items.add(ShoppingItem(name: name));
+    await _changed();
   }
 
-  ShoppingItem getItemAtIndex(int index) {
-    return _items.elementAt(index);
+  Future<void> renameItem(ShoppingItem item, String newName) async {
+    if (item.name == newName) {
+      return;
+    }
+    item.name = newName;
+    if (item.syncState == SyncState.synced) {
+      item.syncState = SyncState.pendingUpdate;
+    }
+    await _changed();
   }
 
-  void updateItem(ShoppingItem item) {
-    //var indexOfItem = _items.indexOf(oldName);
-    //if (indexOfItem != -1) {
-    //  _items.removeAt(indexOfItem);
-    //  _items.insert(indexOfItem, newName);
-    //}
+  /// Removes an item that never reached the server; otherwise marks it to be
+  /// deleted there.
+  Future<void> deleteItem(ShoppingItem item) async {
+    if (item.syncState == SyncState.pendingCreate) {
+      _items.remove(item);
+    } else {
+      item.syncState = SyncState.pendingDelete;
+    }
+    await _changed();
   }
 
-  void deleteItem(ShoppingItem item) {
-    //_items.remove(name);
-    _items.remove(item);
+  Future<void> _changed() async {
+    notifyListeners();
+    await _store.save(_items);
   }
-
-  int get itemCount => _items.length; 
 }
