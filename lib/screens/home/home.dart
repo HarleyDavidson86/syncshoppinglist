@@ -8,8 +8,8 @@ import 'package:syncshoppinglist/services/settings_service.dart';
 import 'package:syncshoppinglist/shared/input_dialog.dart';
 import 'package:syncshoppinglist/shared/styled_text.dart';
 
-/// What to tell the user when a new item could not be sent to the server.
-String addErrorMessage(ApiException error) => switch (error.kind) {
+/// What to tell the user when a change could not be sent to the server.
+String changeErrorMessage(ApiException error) => switch (error.kind) {
   ApiErrorKind.network => 'Keine Verbindung – wird später synchronisiert',
   ApiErrorKind.server => 'Serverfehler – wird später synchronisiert',
   ApiErrorKind.unauthorized =>
@@ -24,7 +24,7 @@ String syncErrorMessage(ApiException error) => switch (error.kind) {
   ApiErrorKind.network => 'Keine Verbindung – Liste nicht aktualisiert',
   ApiErrorKind.server => 'Serverfehler – Liste nicht aktualisiert',
   ApiErrorKind.unauthorized ||
-  ApiErrorKind.notFound => addErrorMessage(error),
+  ApiErrorKind.notFound => changeErrorMessage(error),
   ApiErrorKind.rejected => 'Vom Server abgelehnt: ${error.message}',
 };
 
@@ -51,7 +51,7 @@ class _HomeState extends State<Home> {
     }
     final error = await service.addItem(name);
     if (error != null && mounted) {
-      _showMessage(addErrorMessage(error));
+      _showMessage(changeErrorMessage(error));
     }
   }
 
@@ -73,8 +73,15 @@ class _HomeState extends State<Home> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> removeItemFromList(ShoppingItem item) =>
-      service.deleteItem(item);
+  /// Being offline is not reported here: ticking off many items in a shop
+  /// without reception would show a warning each time. The cloud icon counts
+  /// them.
+  Future<void> removeItemFromList(ShoppingItem item) async {
+    final error = await service.deleteItem(item);
+    if (error != null && !error.isRetryable && mounted) {
+      _showMessage(changeErrorMessage(error));
+    }
+  }
 
   Future<void> editItem(ShoppingItem item) async {
     final newName = await InputDialog.show(
@@ -82,8 +89,12 @@ class _HomeState extends State<Home> {
       title: "Eintrag bearbeiten",
       initialValue: item.name,
     );
-    if (newName != null) {
-      await service.renameItem(item, newName);
+    if (newName == null) {
+      return;
+    }
+    final error = await service.renameItem(item, newName);
+    if (error != null && mounted) {
+      _showMessage(changeErrorMessage(error));
     }
   }
 

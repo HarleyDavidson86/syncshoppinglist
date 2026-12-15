@@ -39,6 +39,19 @@ class _FakeServer {
     if (request.method == 'GET') {
       return _json(items, 200);
     }
+    if (request.method != 'POST') {
+      final id = int.parse(request.url.pathSegments.last);
+      final index = items.indexWhere((item) => item['id'] == id);
+      if (index < 0) {
+        return _json({'error': 'Item not found'}, 404);
+      }
+      if (request.method == 'DELETE') {
+        items.removeAt(index);
+        return http.Response('', 204);
+      }
+      items[index]['name'] = (jsonDecode(request.body) as Map)['name'];
+      return _json(items[index], 200);
+    }
     final ids = [0, for (final item in items) item['id'] as int];
     add(
       ids.reduce((a, b) => a > b ? a : b) + 1,
@@ -51,16 +64,13 @@ class _FakeServer {
       http.Response.bytes(utf8.encode(jsonEncode(body)), status);
 }
 
-ShoppingItem _item(
-  int id,
-  String name, [
-  SyncState state = SyncState.synced,
-]) => ShoppingItem(
-  id: id,
-  name: name,
-  createDatetime: id == 0 ? '' : _date,
-  syncState: state,
-);
+ShoppingItem _item(int id, String name, [SyncState state = SyncState.synced]) =>
+    ShoppingItem(
+      id: id,
+      name: name,
+      createDatetime: id == 0 ? '' : _date,
+      syncState: state,
+    );
 
 void main() {
   late _FakeServer server;
@@ -130,7 +140,7 @@ void main() {
       expect(service.items.single.syncState, SyncState.synced);
     });
 
-    test('keeps pending renames and deletes', () async {
+    test('sends pending renames and deletes', () async {
       server
         ..add(1, 'Milch')
         ..add(2, 'Brot');
@@ -140,7 +150,82 @@ void main() {
       ]);
       await service.sync();
       expect(names(service), ['Hafermilch']);
+      expect(server.names, ['Hafermilch']);
+      expect(service.pendingCount, 0);
+    });
+
+    test('keeps renames and deletes pending while offline', () async {
+      server.before = (_) async => throw http.ClientException('offline');
+      final service = await serviceWith([_item(1, 'Milch'), _item(2, 'Brot')]);
+      final [milk, bread] = service.items;
+      final renamed = await service.renameItem(milk, 'Hafermilch');
+      expect(renamed?.kind, ApiErrorKind.network);
+      final deleted = await service.deleteItem(bread);
+      expect(deleted?.kind, ApiErrorKind.network);
+      expect(names(service), ['Hafermilch']);
       expect(service.pendingCount, 2);
+    });
+
+    test('a stale delete spares a new item that got the same id', () async {
+      server.add(2, 'Eier', date: '2026-12-15 09:00:00');
+      final service = await serviceWith([_item(2, 'Brot')]);
+      expect(await service.deleteItem(service.items.single), isNull);
+      expect(server.names, ['Eier']);
+      expect(names(service), ['Eier']);
+    });
+
+    test('copes with items deleted right after the fetch', () async {
+      server
+        ..add(1, 'Milch')
+        ..add(2, 'Brot');
+      final service = await serviceWith([
+        _item(1, 'Hafermilch', SyncState.pendingUpdate),
+        _item(2, 'Brot', SyncState.pendingDelete),
+      ]);
+      server.before = (request) async {
+        if (request.method == 'PUT') {
+          server.items.clear();
+        }
+        return null;
+      };
+      expect(await service.sync(), isNull);
+      expect(server.requests, ['GET', 'PUT', 'POST', 'DELETE']);
+      expect(names(service), ['Hafermilch']);
+      expect(service.pendingCount, 0);
+    });
+
+    test('reverts a refused rename and delete', () async {
+      server
+        ..add(1, 'Milch')
+        ..add(2, 'Brot');
+      server.before = (request) async =>
+          request.method == 'GET' ? null : http.Response('', 400);
+      final service = await serviceWith([_item(1, 'Milch'), _item(2, 'Brot')]);
+      final [milk, bread] = service.items;
+      final renamed = await service.renameItem(milk, 'Hafermilch');
+      expect(renamed?.kind, ApiErrorKind.rejected);
+      final deleted = await service.deleteItem(bread);
+      expect(deleted?.kind, ApiErrorKind.rejected);
+      expect(names(service), ['Milch', 'Brot']);
+      expect(service.pendingCount, 0);
+    });
+
+    test('a second rename during the request is sent, too', () async {
+      server.add(1, 'Milch');
+      final service = await serviceWith([_item(1, 'Milch')]);
+      final item = service.items.single;
+      Future<void>? second;
+      server.before = (request) async {
+        if (request.method == 'PUT') {
+          second ??= service.renameItem(item, 'Sojamilch');
+        }
+        return null;
+      };
+      await service.renameItem(item, 'Hafermilch');
+      await second;
+      expect(server.names, ['Sojamilch']);
+      expect(names(service), ['Sojamilch']);
+      expect(service.pendingCount, 0);
     });
 
     test('forgets a pending delete once the item is gone', () async {
@@ -188,8 +273,8 @@ void main() {
         _item(0, 'Brot', SyncState.pendingCreate),
         _item(0, 'Eier', SyncState.pendingCreate),
       ]);
+      expect((await service.sync())?.kind, ApiErrorKind.rejected);
       expect(await service.sync(), isNull);
-      await service.sync();
       expect(server.names, ['Eier']);
       expect(server.requests, ['GET', 'POST', 'POST', 'GET']);
       expect(names(service), ['Eier', 'Brot']);
@@ -225,15 +310,15 @@ void main() {
       final syncing = service.sync();
       await started.future;
       final [milk, bread] = service.items;
-      await service.renameItem(milk, 'Hafermilch');
-      await service.deleteItem(bread);
+      final renaming = service.renameItem(milk, 'Hafermilch');
+      final deleting = service.deleteItem(bread);
       final adding = service.addItem('Eier');
       release.complete();
-      await Future.wait([syncing, adding]);
+      await Future.wait([syncing, renaming, deleting, adding]);
 
       expect(names(service), ['Hafermilch', 'Eier']);
-      expect(server.names, ['Milch', 'Brot', 'Eier']);
-      expect(service.pendingCount, 2);
+      expect(server.names, ['Hafermilch', 'Eier']);
+      expect(service.pendingCount, 0);
     });
 
     test('calls made while a sync is waiting share it', () async {

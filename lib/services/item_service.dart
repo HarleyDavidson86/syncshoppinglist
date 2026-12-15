@@ -54,43 +54,54 @@ class ShoppingitemService extends ChangeNotifier {
     final item = ShoppingItem(name: name);
     _items.add(item);
     await _changed();
-    return _enqueue(() => _sendCreate(item));
+    return _enqueue(() => _withApi((api) => _sendCreate(api, item)));
   }
 
-  /// Fetches the server's list, merges it and sends the items created offline.
+  /// Fetches the server's list, merges it and sends all pending changes.
   ///
-  /// Returns the error that stopped the sync, or null. Does nothing while no
-  /// server is configured. Calls made while a sync is waiting share it.
+  /// Returns the error that stopped the sync, or else the first refusal, or
+  /// null. Does nothing while no server is configured. Calls made while a sync
+  /// is waiting share it.
   Future<ApiException?> sync() => _queuedSync ??= _enqueue(() {
     _queuedSync = null;
-    return _sync();
+    return _withApi(_sync);
   });
 
-  Future<ApiException?> _sync() async {
-    final api = _createApi();
-    if (api == null) {
-      return null;
-    }
+  /// Uses one [api] throughout: changes checked against one server's list must
+  /// not be sent to another one if the settings change meanwhile.
+  Future<ApiException?> _sync(ApiClient api) async {
+    final List<ShoppingItem> server;
     try {
-      _merge(await api.fetchItems());
-      await _changed();
+      server = await api.fetchItems();
     } on ApiException catch (error) {
       return error;
-    } finally {
-      api.close();
     }
+    final serverNames = {for (final item in server) item.id: item.name};
+    _merge(server);
+    await _changed();
 
-    final unsent = _items
-        .where((item) => item.syncState == SyncState.pendingCreate)
-        .toList();
-    for (final item in unsent) {
-      final error = await _sendCreate(item);
-      // A refused item does not keep the others from being sent.
-      if (error != null && error.kind != ApiErrorKind.rejected) {
+    ApiException? refusal;
+    for (final item in [..._items]) {
+      final error = switch (item.syncState) {
+        SyncState.pendingCreate => await _sendCreate(api, item),
+        SyncState.pendingUpdate => await _sendUpdate(
+          api,
+          item,
+          serverNames[item.id],
+        ),
+        SyncState.pendingDelete => await _sendDelete(api, item),
+        SyncState.synced || SyncState.rejected => null,
+      };
+      if (error == null) {
+        continue;
+      }
+      // A refused change does not keep the others from being sent.
+      if (error.kind != ApiErrorKind.rejected) {
         return error;
       }
+      refusal ??= error;
     }
-    return null;
+    return refusal;
   }
 
   /// Brings [_items] in line with the [server] list, in the server's order.
@@ -167,15 +178,26 @@ class ShoppingitemService extends ChangeNotifier {
     return result;
   }
 
-  /// Creates [item] on the server. The user may rename or delete it while the
-  /// request is running, so the result is merged instead of overwriting that.
-  Future<ApiException?> _sendCreate(ShoppingItem item) async {
-    if (!_items.contains(item) || item.syncState != SyncState.pendingCreate) {
-      return null; // Deleted or already sent while it was waiting.
-    }
+  /// Runs [transfer] with a client for the current settings, if there is one.
+  Future<ApiException?> _withApi(
+    Future<ApiException?> Function(ApiClient api) transfer,
+  ) async {
     final api = _createApi();
     if (api == null) {
       return null;
+    }
+    try {
+      return await transfer(api);
+    } finally {
+      api.close();
+    }
+  }
+
+  /// Creates [item] on the server. The user may rename or delete it while the
+  /// request is running, so the result is merged instead of overwriting that.
+  Future<ApiException?> _sendCreate(ApiClient api, ShoppingItem item) async {
+    if (!_items.contains(item) || item.syncState != SyncState.pendingCreate) {
+      return null; // Deleted or already sent while it was waiting.
     }
     final sentName = item.name;
     try {
@@ -203,19 +225,84 @@ class ShoppingitemService extends ChangeNotifier {
         await _changed();
       }
       return error;
-    } finally {
-      api.close();
     }
   }
 
-  Future<void> renameItem(ShoppingItem item, String newName) async {
+  /// Renames [item] on the server, which calls it [serverName] so far.
+  ///
+  /// Only called right after a merge: the id alone may already belong to
+  /// another item.
+  Future<ApiException?> _sendUpdate(
+    ApiClient api,
+    ShoppingItem item,
+    String? serverName,
+  ) async {
+    final sentName = item.name;
+    // Renamed again or deleted while the request was running.
+    bool changedAgain() =>
+        item.syncState != SyncState.pendingUpdate || item.name != sentName;
+    try {
+      final updated = await api.updateItem(item.id, sentName);
+      if (!changedAgain()) {
+        item.name = updated.name;
+        item.syncState = SyncState.synced;
+        await _changed();
+      }
+      return null;
+    } on ApiException catch (error) {
+      if (changedAgain()) {
+        // Outdated, but a broken connection still has to stop the sync.
+        return error.isRetryable ? error : null;
+      }
+      switch (error.kind) {
+        case ApiErrorKind.notFound:
+          // Deleted there since the merge: create it again, as in [_merge].
+          item.id = 0;
+          item.createDatetime = '';
+          item.syncState = SyncState.pendingCreate;
+          await _changed();
+          return _sendCreate(api, item);
+        case ApiErrorKind.rejected:
+          item.name = serverName ?? item.name;
+          item.syncState = SyncState.synced;
+          await _changed();
+        case ApiErrorKind.network ||
+            ApiErrorKind.server ||
+            ApiErrorKind.unauthorized:
+          break;
+      }
+      return error;
+    }
+  }
+
+  /// Deletes [item] on the server. Like [_sendUpdate] only after a merge.
+  Future<ApiException?> _sendDelete(ApiClient api, ShoppingItem item) async {
+    try {
+      await api.deleteItem(item.id);
+    } on ApiException catch (error) {
+      if (error.kind == ApiErrorKind.rejected) {
+        // Show it again, because it stays on the server.
+        item.syncState = SyncState.synced;
+        await _changed();
+      }
+      if (error.kind != ApiErrorKind.notFound) {
+        return error;
+      }
+    }
+    _items.remove(item);
+    await _changed();
+    return null;
+  }
+
+  /// Renames an item locally and syncs. Returns the sync's error, if any; the
+  /// new name then stays pending unless the server refused it.
+  Future<ApiException?> renameItem(ShoppingItem item, String newName) async {
     if (item.name == newName) {
-      return;
+      return null;
     }
     if (!_items.contains(item)) {
       // A sync removed it while the user was typing.
-      await addItem(newName);
-      return;
+      return addItem(newName);
     }
     item.name = newName;
     if (item.syncState == SyncState.synced) {
@@ -224,11 +311,12 @@ class ShoppingitemService extends ChangeNotifier {
       item.syncState = SyncState.pendingCreate;
     }
     await _changed();
+    return sync();
   }
 
   /// Removes an item that never reached the server; otherwise marks it to be
-  /// deleted there.
-  Future<void> deleteItem(ShoppingItem item) async {
+  /// deleted there. Then syncs and returns the sync's error, if any.
+  Future<ApiException?> deleteItem(ShoppingItem item) async {
     if (item.syncState == SyncState.pendingCreate ||
         item.syncState == SyncState.rejected) {
       _items.remove(item);
@@ -236,6 +324,7 @@ class ShoppingitemService extends ChangeNotifier {
       item.syncState = SyncState.pendingDelete;
     }
     await _changed();
+    return sync();
   }
 
   Future<void> _changed() async {

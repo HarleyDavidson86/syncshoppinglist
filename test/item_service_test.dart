@@ -278,7 +278,7 @@ void main() {
       });
 
       test('a rename is kept as a pending update', () async {
-        await service.renameItem(service.items.single, 'Vollkornbrot');
+        unawaited(service.renameItem(service.items.single, 'Vollkornbrot'));
         response.complete(created('Brot'));
         await adding;
         final item = (await stored()).single;
@@ -288,7 +288,7 @@ void main() {
       });
 
       test('a deletion is kept as a pending delete', () async {
-        await service.deleteItem(service.items.single);
+        unawaited(service.deleteItem(service.items.single));
         response.complete(created('Brot'));
         await adding;
         expect(service.items, isEmpty);
@@ -298,7 +298,7 @@ void main() {
       });
 
       test('a failure of a deleted item is not reported', () async {
-        await service.deleteItem(service.items.single);
+        unawaited(service.deleteItem(service.items.single));
         response.complete(http.Response('', 500));
         expect(await adding, isNull);
         expect(await stored(), isEmpty);
@@ -308,7 +308,7 @@ void main() {
 
   test('every error kind has a fitting message', () {
     String message(ApiErrorKind kind) =>
-        addErrorMessage(ApiException(kind, 'Name zu lang'));
+        changeErrorMessage(ApiException(kind, 'Name zu lang'));
     expect(message(ApiErrorKind.network), contains('später synchronisiert'));
     expect(message(ApiErrorKind.server), contains('später synchronisiert'));
     expect(message(ApiErrorKind.unauthorized), contains('Einstellungen'));
