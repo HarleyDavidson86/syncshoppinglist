@@ -8,6 +8,10 @@ enum SyncState {
   /// Created locally, not yet sent; [ShoppingItem.id] is still 0.
   pendingCreate,
 
+  /// Created locally, but the server refused it (e.g. name too long). Not sent
+  /// again until it is renamed; [ShoppingItem.id] is still 0.
+  rejected,
+
   /// Renamed locally, the server still has the old name.
   pendingUpdate,
 

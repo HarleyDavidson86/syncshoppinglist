@@ -17,6 +17,9 @@ class ShoppingitemCard extends StatelessWidget {
   /// "#12 · 14.12.2026 18:03", or a hint while the server has not
   /// assigned an id yet.
   String get _serverInfo {
+    if (item.syncState == SyncState.rejected) {
+      return 'vom Server abgelehnt';
+    }
     if (item.id == 0) {
       return 'nicht synchronisiert';
     }

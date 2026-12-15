@@ -2,10 +2,22 @@ import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/entities/shopping_item.dart';
 import 'package:syncshoppinglist/screens/home/shoppingitem_card.dart';
 import 'package:syncshoppinglist/screens/settings/settings.dart';
+import 'package:syncshoppinglist/services/api_client.dart';
 import 'package:syncshoppinglist/services/item_service.dart';
 import 'package:syncshoppinglist/services/settings_service.dart';
 import 'package:syncshoppinglist/shared/input_dialog.dart';
 import 'package:syncshoppinglist/shared/styled_text.dart';
+
+/// What to tell the user when a new item could not be sent to the server.
+String addErrorMessage(ApiException error) => switch (error.kind) {
+  ApiErrorKind.network => 'Keine Verbindung – wird später synchronisiert',
+  ApiErrorKind.server => 'Serverfehler – wird später synchronisiert',
+  ApiErrorKind.unauthorized =>
+    'API-Key ungültig – bitte Einstellungen prüfen',
+  ApiErrorKind.notFound =>
+    'Server nicht gefunden – bitte API-Adresse in den Einstellungen prüfen',
+  ApiErrorKind.rejected => 'Vom Server abgelehnt: ${error.message}',
+};
 
 class Home extends StatefulWidget {
   const Home({super.key, required this.settings, required this.items});
@@ -25,8 +37,14 @@ class _HomeState extends State<Home> {
       context: context,
       title: "Neuer Eintrag",
     );
-    if (name != null) {
-      await service.addItem(name);
+    if (name == null) {
+      return;
+    }
+    final error = await service.addItem(name);
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(addErrorMessage(error))));
     }
   }
 

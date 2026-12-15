@@ -1,7 +1,14 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:syncshoppinglist/entities/shopping_item.dart';
+import 'package:syncshoppinglist/screens/home/home.dart';
+import 'package:syncshoppinglist/services/api_client.dart';
 import 'package:syncshoppinglist/services/item_service.dart';
 import 'package:syncshoppinglist/services/local_item_store.dart';
 
@@ -158,6 +165,155 @@ void main() {
       await service.renameItem(service.items.single, 'Vollkornbrot');
       expect(service.items.single.syncState, SyncState.pendingCreate);
     });
+  });
+
+  group('sending new items', () {
+    Future<ShoppingitemService> serviceWith(MockClientHandler handler) async {
+      final service = ShoppingitemService(
+        createApi: () => ApiClient(
+          baseUrl: 'https://example.org',
+          apiKey: 'test-key',
+          client: MockClient(handler),
+        ),
+      );
+      await service.load();
+      return service;
+    }
+
+    http.Response created(String name) => http.Response.bytes(
+      utf8.encode(
+        jsonEncode({
+          'id': 5,
+          'name': name,
+          'createDatetime': '2026-12-15 10:00:00',
+        }),
+      ),
+      201,
+    );
+
+    Future<List<ShoppingItem>> stored() => LocalItemStore().load();
+
+    test('takes over the id and date from the server', () async {
+      final service = await serviceWith((_) async => created('Käse'));
+      expect(await service.addItem('Käse'), isNull);
+      final item = (await stored()).single;
+      expect(item.id, 5);
+      expect(item.createDatetime, '2026-12-15 10:00:00');
+      expect(item.syncState, SyncState.synced);
+      expect(service.pendingCount, 0);
+    });
+
+    test('saves the item before sending it', () async {
+      late List<ShoppingItem> storedWhileSending;
+      final service = await serviceWith((_) async {
+        storedWhileSending = await stored();
+        return created('Milch');
+      });
+      await service.addItem('Milch');
+      expect(storedWhileSending.single.syncState, SyncState.pendingCreate);
+    });
+
+    test('does not send a name that is already on the list', () async {
+      var requests = 0;
+      final service = await serviceWith((_) async {
+        requests++;
+        return created('Milch');
+      });
+      await service.addItem('Milch');
+      expect(await service.addItem('Milch'), isNull);
+      expect(requests, 1);
+    });
+
+    for (final (status, kind) in [
+      (500, ApiErrorKind.server),
+      (401, ApiErrorKind.unauthorized),
+      (404, ApiErrorKind.notFound),
+    ]) {
+      test('keeps the item pending after HTTP $status', () async {
+        final service = await serviceWith((_) async => http.Response('', status));
+        expect((await service.addItem('Milch'))?.kind, kind);
+        expect((await stored()).single.syncState, SyncState.pendingCreate);
+      });
+    }
+
+    test('keeps the item pending without a connection', () async {
+      final service = await serviceWith(
+        (_) async => throw http.ClientException('offline'),
+      );
+      expect((await service.addItem('Milch'))?.kind, ApiErrorKind.network);
+      expect((await stored()).single.syncState, SyncState.pendingCreate);
+    });
+
+    test('a refused item is not pending until it is renamed', () async {
+      final service = await serviceWith((_) async => http.Response('', 400));
+      expect((await service.addItem('Milch'))?.kind, ApiErrorKind.rejected);
+      expect((await stored()).single.syncState, SyncState.rejected);
+      expect(service.pendingCount, 0);
+
+      await service.renameItem(service.items.single, 'Brot');
+      expect(service.items.single.syncState, SyncState.pendingCreate);
+    });
+
+    test('a refused item can be deleted locally', () async {
+      final service = await serviceWith((_) async => http.Response('', 400));
+      await service.addItem('Milch');
+      await service.deleteItem(service.items.single);
+      expect(await stored(), isEmpty);
+    });
+
+    group('while the request is running', () {
+      late Completer<http.Response> response;
+      late ShoppingitemService service;
+      late Future<ApiException?> adding;
+
+      setUp(() async {
+        response = Completer();
+        final sent = Completer<void>();
+        service = await serviceWith((_) {
+          sent.complete();
+          return response.future;
+        });
+        adding = service.addItem('Brot');
+        await sent.future;
+      });
+
+      test('a rename is kept as a pending update', () async {
+        await service.renameItem(service.items.single, 'Vollkornbrot');
+        response.complete(created('Brot'));
+        await adding;
+        final item = (await stored()).single;
+        expect(item.name, 'Vollkornbrot');
+        expect(item.id, 5);
+        expect(item.syncState, SyncState.pendingUpdate);
+      });
+
+      test('a deletion is kept as a pending delete', () async {
+        await service.deleteItem(service.items.single);
+        response.complete(created('Brot'));
+        await adding;
+        expect(service.items, isEmpty);
+        final item = (await stored()).single;
+        expect(item.id, 5);
+        expect(item.syncState, SyncState.pendingDelete);
+      });
+
+      test('a failure of a deleted item is not reported', () async {
+        await service.deleteItem(service.items.single);
+        response.complete(http.Response('', 500));
+        expect(await adding, isNull);
+        expect(await stored(), isEmpty);
+      });
+    });
+  });
+
+  test('every error kind has a fitting message', () {
+    String message(ApiErrorKind kind) =>
+        addErrorMessage(ApiException(kind, 'Name zu lang'));
+    expect(message(ApiErrorKind.network), contains('später synchronisiert'));
+    expect(message(ApiErrorKind.server), contains('später synchronisiert'));
+    expect(message(ApiErrorKind.unauthorized), contains('Einstellungen'));
+    expect(message(ApiErrorKind.notFound), contains('Einstellungen'));
+    expect(message(ApiErrorKind.rejected), contains('Name zu lang'));
   });
 }
 
