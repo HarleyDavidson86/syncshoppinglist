@@ -19,6 +19,15 @@ String addErrorMessage(ApiException error) => switch (error.kind) {
   ApiErrorKind.rejected => 'Vom Server abgelehnt: ${error.message}',
 };
 
+/// What to tell the user when a sync they asked for failed.
+String syncErrorMessage(ApiException error) => switch (error.kind) {
+  ApiErrorKind.network => 'Keine Verbindung – Liste nicht aktualisiert',
+  ApiErrorKind.server => 'Serverfehler – Liste nicht aktualisiert',
+  ApiErrorKind.unauthorized ||
+  ApiErrorKind.notFound => addErrorMessage(error),
+  ApiErrorKind.rejected => 'Vom Server abgelehnt: ${error.message}',
+};
+
 class Home extends StatefulWidget {
   const Home({super.key, required this.settings, required this.items});
 
@@ -42,10 +51,26 @@ class _HomeState extends State<Home> {
     }
     final error = await service.addItem(name);
     if (error != null && mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(addErrorMessage(error))));
+      _showMessage(addErrorMessage(error));
     }
+  }
+
+  /// Syncs because the user asked for it, so failures are reported.
+  Future<void> refresh() async {
+    if (!widget.settings.isApiConfigured) {
+      _showMessage('Kein Server eingerichtet – bitte Einstellungen prüfen');
+      return;
+    }
+    final error = await service.sync();
+    if (error != null && mounted) {
+      _showMessage(syncErrorMessage(error));
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> removeItemFromList(ShoppingItem item) =>
@@ -74,6 +99,23 @@ class _HomeState extends State<Home> {
       appBar: AppBar(
         title: const StyledTitle("Einkaufsliste"),
         actions: [
+          ListenableBuilder(
+            listenable: service,
+            builder: (context, _) {
+              final pending = service.pendingCount;
+              if (pending == 0) {
+                return const SizedBox.shrink();
+              }
+              return IconButton(
+                tooltip: '$pending nicht synchronisiert',
+                icon: Badge.count(
+                  count: pending,
+                  child: const Icon(Icons.cloud_upload),
+                ),
+                onPressed: refresh,
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Einstellungen',
             icon: const Icon(Icons.settings),
@@ -94,12 +136,17 @@ class _HomeState extends State<Home> {
                 listenable: service,
                 builder: (context, _) {
                   final items = service.items;
-                  return ListView.builder(
-                    itemCount: items.length,
-                    itemBuilder: (_, index) => ShoppingitemCard(
-                      items[index],
-                      removeItemFromList,
-                      editItem,
+                  return RefreshIndicator(
+                    onRefresh: refresh,
+                    child: ListView.builder(
+                      // Pulling must work on a short or empty list, too.
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: items.length,
+                      itemBuilder: (_, index) => ShoppingitemCard(
+                        items[index],
+                        removeItemFromList,
+                        editItem,
+                      ),
                     ),
                   );
                 },

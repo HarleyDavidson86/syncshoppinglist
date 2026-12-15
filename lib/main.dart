@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/screens/home/home.dart';
 import 'package:syncshoppinglist/services/api_client.dart';
+import 'package:syncshoppinglist/services/auto_sync.dart';
 import 'package:syncshoppinglist/services/item_service.dart';
 import 'package:syncshoppinglist/services/settings_service.dart';
 import 'package:syncshoppinglist/theme.dart';
@@ -14,6 +15,7 @@ Future<void> main() async {
         : null,
   );
   await Future.wait([settings.load(), items.load()]);
+  AutoSync(items: items, settings: settings).start();
   runApp(App(settings: settings, items: items));
 }
 

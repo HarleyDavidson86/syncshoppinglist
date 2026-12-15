@@ -17,6 +17,12 @@ class ShoppingitemService extends ChangeNotifier {
   final ApiClient? Function() _createApi;
   List<ShoppingItem> _items = [];
 
+  /// Completes when the last queued transfer is done, see [_enqueue].
+  Future<void> _transfers = Future.value();
+
+  /// A sync that is queued but has not started yet.
+  Future<ApiException?>? _queuedSync;
+
   /// Items to show: everything except those waiting to be deleted.
   List<ShoppingItem> get items => List.unmodifiable(
     _items.where((item) => item.syncState != SyncState.pendingDelete),
@@ -48,14 +54,124 @@ class ShoppingitemService extends ChangeNotifier {
     final item = ShoppingItem(name: name);
     _items.add(item);
     await _changed();
-    return _sendCreate(item);
+    return _enqueue(() => _sendCreate(item));
+  }
+
+  /// Fetches the server's list, merges it and sends the items created offline.
+  ///
+  /// Returns the error that stopped the sync, or null. Does nothing while no
+  /// server is configured. Calls made while a sync is waiting share it.
+  Future<ApiException?> sync() => _queuedSync ??= _enqueue(() {
+    _queuedSync = null;
+    return _sync();
+  });
+
+  Future<ApiException?> _sync() async {
+    final api = _createApi();
+    if (api == null) {
+      return null;
+    }
+    try {
+      _merge(await api.fetchItems());
+      await _changed();
+    } on ApiException catch (error) {
+      return error;
+    } finally {
+      api.close();
+    }
+
+    final unsent = _items
+        .where((item) => item.syncState == SyncState.pendingCreate)
+        .toList();
+    for (final item in unsent) {
+      final error = await _sendCreate(item);
+      // A refused item does not keep the others from being sent.
+      if (error != null && error.kind != ApiErrorKind.rejected) {
+        return error;
+      }
+    }
+    return null;
+  }
+
+  /// Brings [_items] in line with the [server] list, in the server's order.
+  ///
+  /// The server wins for synced items; local changes not sent yet are kept.
+  void _merge(List<ShoppingItem> server) {
+    final rest = [..._items];
+    final merged = <ShoppingItem>[];
+    for (final remote in server) {
+      var index = rest.indexWhere((item) => _isSame(item, remote));
+      if (index < 0) {
+        // An earlier create may have arrived although its response got lost,
+        // or someone else added the same thing: adopt it instead of sending
+        // a duplicate.
+        index = rest.indexWhere(
+          (item) =>
+              item.syncState == SyncState.pendingCreate &&
+              item.name == remote.name,
+        );
+        if (index >= 0) {
+          rest[index]
+            ..id = remote.id
+            ..createDatetime = remote.createDatetime
+            ..syncState = SyncState.synced;
+        }
+      }
+      if (index < 0) {
+        merged.add(remote);
+        continue;
+      }
+      final local = rest.removeAt(index);
+      if (local.syncState == SyncState.synced) {
+        local.name = remote.name;
+      }
+      merged.add(local);
+    }
+
+    // What is left does not exist on the server (any more).
+    final names = {
+      for (final item in merged)
+        if (item.syncState != SyncState.pendingDelete) item.name,
+    };
+    for (final item in rest) {
+      switch (item.syncState) {
+        case SyncState.synced || SyncState.pendingDelete:
+          break; // Deleted on the server.
+        case SyncState.rejected:
+          merged.add(item);
+        case SyncState.pendingCreate || SyncState.pendingUpdate:
+          if (names.add(item.name)) {
+            // Renamed here but deleted there: create it again rather than
+            // losing what the user typed.
+            merged.add(
+              item
+                ..id = 0
+                ..createDatetime = ''
+                ..syncState = SyncState.pendingCreate,
+            );
+          }
+      }
+    }
+    _items = merged;
+  }
+
+  /// The server reuses the id of a deleted item, so the id alone is not enough.
+  static bool _isSame(ShoppingItem local, ShoppingItem remote) =>
+      local.id == remote.id && local.createDatetime == remote.createDatetime;
+
+  /// Runs transfers one after the other. Otherwise a list fetched while an
+  /// item is being created could contain it twice or not at all.
+  Future<T> _enqueue<T>(Future<T> Function() transfer) {
+    final result = _transfers.then((_) => transfer());
+    _transfers = result.then((_) {}, onError: (_) {});
+    return result;
   }
 
   /// Creates [item] on the server. The user may rename or delete it while the
   /// request is running, so the result is merged instead of overwriting that.
   Future<ApiException?> _sendCreate(ShoppingItem item) async {
-    if (!_items.contains(item)) {
-      return null; // Deleted while it was being saved.
+    if (!_items.contains(item) || item.syncState != SyncState.pendingCreate) {
+      return null; // Deleted or already sent while it was waiting.
     }
     final api = _createApi();
     if (api == null) {
@@ -94,6 +210,11 @@ class ShoppingitemService extends ChangeNotifier {
 
   Future<void> renameItem(ShoppingItem item, String newName) async {
     if (item.name == newName) {
+      return;
+    }
+    if (!_items.contains(item)) {
+      // A sync removed it while the user was typing.
+      await addItem(newName);
       return;
     }
     item.name = newName;
