@@ -125,7 +125,7 @@ class _HomeState extends State<Home> {
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: addItemToList,
-        child: const StyledText('+'),
+        child: const StyledButtonText('+'),
       ),
       body: Container(
         padding: const EdgeInsets.all(16),

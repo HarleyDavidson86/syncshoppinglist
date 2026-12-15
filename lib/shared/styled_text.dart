@@ -21,6 +21,26 @@ class StyledText extends StatelessWidget {
   }
 }
 
+/// The label of a button. Unlike [StyledText] it keeps the text color the
+/// button sets for its background and its enabled or disabled state.
+class StyledButtonText extends StatelessWidget {
+  const StyledButtonText(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: GoogleFonts.kanit(
+        textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: DefaultTextStyle.of(context).style.color,
+        ),
+      ),
+    );
+  }
+}
+
 class StyledHeading extends StatelessWidget {
   const StyledHeading(this.text, {super.key});
 

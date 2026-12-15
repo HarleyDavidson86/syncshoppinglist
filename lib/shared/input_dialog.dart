@@ -86,13 +86,13 @@ class _InputDialogState extends State<InputDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: StyledText(widget.cancelText),
+          child: StyledButtonText(widget.cancelText),
         ),
         ListenableBuilder(
           listenable: _controller,
           builder: (context, _) => FilledButton(
             onPressed: _value.isEmpty ? null : _submit,
-            child: StyledText(widget.okText),
+            child: StyledButtonText(widget.okText),
           ),
         ),
       ],
