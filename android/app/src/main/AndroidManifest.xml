@@ -2,7 +2,7 @@
     <!-- Needed to reach the shopping list backend. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="syncshoppinglist"
+        android:label="Einkaufsliste"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

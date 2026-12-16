@@ -19,6 +19,12 @@ flutter test --plain-name "name" # run a single test by name
 
 Tests that touch `shared_preferences` set `SharedPreferencesAsyncPlatform.instance = InMemorySharedPreferencesAsync.empty()` in `setUp` (dev dependency `shared_preferences_platform_interface`).
 
+## Release
+
+- Application ID `de.omdriebigsgspann.einkaufsliste` (never change it), display name "Einkaufsliste". The app is distributed as an APK, not through the Play Store.
+- Build with `flutter build apk --release --split-per-abi`; current phones need `app-arm64-v8a-release.apk`. Raise `version` in `pubspec.yaml` before each release, including the number after the `+`.
+- Signing data comes from `android/key.properties` (gitignored: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without it the release APK is unsigned. Never commit or print the file.
+
 ## Architecture
 
 - `lib/main.dart` loads `SettingsService` and `ShoppingitemService` before `runApp` and passes both down to `Home`. The `MaterialApp` rebuilds through a `ListenableBuilder` when settings change, and `themeMode` comes from the settings. `Home` is the start screen, and its app-bar button opens `Settings` (`lib/screens/settings/settings.dart`).
