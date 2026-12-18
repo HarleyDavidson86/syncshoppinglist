@@ -23,17 +23,24 @@ class ShoppingitemService extends ChangeNotifier {
   /// A sync that is queued but has not started yet.
   Future<ApiException?>? _queuedSync;
 
+  /// Items whose latest change has not had its first transfer yet, with the
+  /// number of such changes. See [_firstTry].
+  final Map<ShoppingItem, int> _tryingFirst = {};
+
   /// Items to show: everything except those waiting to be deleted.
   List<ShoppingItem> get items => List.unmodifiable(
     _items.where((item) => item.syncState != SyncState.pendingDelete),
   );
 
-  /// Items that still have to be sent to the server.
+  /// Items that still have to be sent to the server and whose first try
+  /// failed or has not been made. A change still on its first try does not
+  /// count yet, so the UI does not flash a warning for every change.
   int get pendingCount => _items
       .where(
         (item) =>
             item.syncState != SyncState.synced &&
-            item.syncState != SyncState.rejected,
+            item.syncState != SyncState.rejected &&
+            !_tryingFirst.containsKey(item),
       )
       .length;
 
@@ -53,8 +60,10 @@ class ShoppingitemService extends ChangeNotifier {
     }
     final item = ShoppingItem(name: name);
     _items.add(item);
-    await _changed();
-    return _enqueue(() => _withApi((api) => _sendCreate(api, item)));
+    return _firstTry(
+      item,
+      () => _enqueue(() => _withApi((api) => _sendCreate(api, item))),
+    );
   }
 
   /// Fetches the server's list, merges it and sends all pending changes.
@@ -310,8 +319,7 @@ class ShoppingitemService extends ChangeNotifier {
     } else if (item.syncState == SyncState.rejected) {
       item.syncState = SyncState.pendingCreate;
     }
-    await _changed();
-    return sync();
+    return _firstTry(item, sync);
   }
 
   /// Removes an item that never reached the server; otherwise marks it to be
@@ -323,8 +331,27 @@ class ShoppingitemService extends ChangeNotifier {
     } else {
       item.syncState = SyncState.pendingDelete;
     }
-    await _changed();
-    return sync();
+    return _firstTry(item, sync);
+  }
+
+  /// Saves the change just made to [item] and runs [transfer], its first try
+  /// to send it. Until that is done the item does not count in
+  /// [pendingCount].
+  Future<ApiException?> _firstTry(
+    ShoppingItem item,
+    Future<ApiException?> Function() transfer,
+  ) async {
+    _tryingFirst.update(item, (count) => count + 1, ifAbsent: () => 1);
+    try {
+      await _changed();
+      return await transfer();
+    } finally {
+      final count = _tryingFirst.remove(item)!;
+      if (count > 1) {
+        _tryingFirst[item] = count - 1;
+      }
+      notifyListeners();
+    }
   }
 
   Future<void> _changed() async {

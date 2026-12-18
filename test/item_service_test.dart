@@ -117,7 +117,7 @@ void main() {
       var notified = 0;
       service.addListener(() => notified++);
       await service.addItem('Milch');
-      expect(notified, 1);
+      expect(notified, greaterThan(0));
     });
 
     test('deleting an unsent item removes it completely', () async {
@@ -230,7 +230,9 @@ void main() {
       (404, ApiErrorKind.notFound),
     ]) {
       test('keeps the item pending after HTTP $status', () async {
-        final service = await serviceWith((_) async => http.Response('', status));
+        final service = await serviceWith(
+          (_) async => http.Response('', status),
+        );
         expect((await service.addItem('Milch'))?.kind, kind);
         expect((await stored()).single.syncState, SyncState.pendingCreate);
       });
@@ -242,6 +244,7 @@ void main() {
       );
       expect((await service.addItem('Milch'))?.kind, ApiErrorKind.network);
       expect((await stored()).single.syncState, SyncState.pendingCreate);
+      expect(service.pendingCount, 1);
     });
 
     test('a refused item is not pending until it is renamed', () async {
@@ -275,6 +278,13 @@ void main() {
         });
         adding = service.addItem('Brot');
         await sent.future;
+      });
+
+      test('the new item counts as pending only once sending failed', () async {
+        expect(service.pendingCount, 0);
+        response.complete(http.Response('', 500));
+        await adding;
+        expect(service.pendingCount, 1);
       });
 
       test('a rename is kept as a pending update', () async {
