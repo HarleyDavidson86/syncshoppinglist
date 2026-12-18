@@ -21,6 +21,19 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   shared_preferences_platform_interface: ^2.4.2
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
+
+# App icon. Run `dart run flutter_launcher_icons` after changing a source image.
+flutter_launcher_icons:
+  android: true
+  ios: false
+  # Only used before Android 8, which has no adaptive icons.
+  image_path: assets/icon/icon_complete.png
+  # Must be a PNG; the tool treats any other value as a color.
+  adaptive_icon_background: assets/icon/icon_background.png
+  adaptive_icon_foreground: assets/icon/icon_foreground.png
+  # Keeps the artwork inside round launcher masks (the default 16 cuts it off).
+  adaptive_icon_foreground_inset: 21
