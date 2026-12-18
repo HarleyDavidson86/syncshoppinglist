@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/entities/shopping_item.dart';
 import 'package:syncshoppinglist/shared/styled_text.dart';
 
+/// Expands and fades in when created with [animateIn].
+///
 /// Fades out and collapses before it reports the delete, so the items below
 /// slide up instead of jumping. Give it a key per item (`localId`), or the
 /// animation state stays with the list position.
@@ -11,11 +13,13 @@ class ShoppingitemCard extends StatefulWidget {
     this.deleteItem,
     this.editItem, {
     super.key,
+    this.animateIn = false,
   });
 
   final ShoppingItem item;
   final Future<void> Function(ShoppingItem) deleteItem;
   final Function(ShoppingItem) editItem;
+  final bool animateIn;
 
   @override
   State<ShoppingitemCard> createState() => _ShoppingitemCardState();
@@ -27,7 +31,7 @@ class _ShoppingitemCardState extends State<ShoppingitemCard>
   late final AnimationController _visibility = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 300),
-    value: 1,
+    value: widget.animateIn ? 0 : 1,
   );
   late final CurvedAnimation _curve = CurvedAnimation(
     parent: _visibility,
@@ -37,6 +41,14 @@ class _ShoppingitemCardState extends State<ShoppingitemCard>
   bool _removing = false;
 
   ShoppingItem get item => widget.item;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animateIn) {
+      _visibility.forward();
+    }
+  }
 
   @override
   void dispose() {

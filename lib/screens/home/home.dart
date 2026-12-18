@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:syncshoppinglist/entities/shopping_item.dart';
 import 'package:syncshoppinglist/screens/home/shoppingitem_card.dart';
@@ -40,6 +42,22 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> {
   ShoppingitemService get service => widget.items;
 
+  final _scrollController = ScrollController();
+
+  /// Items already in the list at its last build. Any other item is new and
+  /// animates in; those loaded at the start do not.
+  late Set<String> _knownIds = _idsOf(service.items);
+
+  static Set<String> _idsOf(List<ShoppingItem> items) => {
+    for (final item in items) item.localId,
+  };
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   Future<void> addItemToList() async {
     final name = await InputDialog.show(
       context: context,
@@ -48,7 +66,18 @@ class _HomeState extends State<Home> {
     if (name == null) {
       return;
     }
-    final error = await service.addItem(name);
+    final sending = service.addItem(name);
+    // New items are on top: show it instead of adding it out of sight.
+    if (_scrollController.hasClients) {
+      unawaited(
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+        ),
+      );
+    }
+    final error = await sending;
     if (error != null && mounted) {
       _showMessage(changeErrorMessage(error));
     }
@@ -147,9 +176,13 @@ class _HomeState extends State<Home> {
                 builder: (context, _) {
                   // The service keeps the server's order, oldest first.
                   final items = service.items.reversed.toList();
+                  final ids = _idsOf(items);
+                  final newIds = ids.difference(_knownIds);
+                  _knownIds = ids;
                   return RefreshIndicator(
                     onRefresh: refresh,
                     child: ListView.builder(
+                      controller: _scrollController,
                       // Pulling must work on a short or empty list, too.
                       physics: const AlwaysScrollableScrollPhysics(),
                       itemCount: items.length,
@@ -167,6 +200,7 @@ class _HomeState extends State<Home> {
                         key: ValueKey(items[index].localId),
                         removeItemFromList,
                         editItem,
+                        animateIn: newIds.contains(items[index].localId),
                       ),
                     ),
                   );
