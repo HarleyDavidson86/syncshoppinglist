@@ -12,8 +12,7 @@ import 'package:syncshoppinglist/shared/styled_text.dart';
 String changeErrorMessage(ApiException error) => switch (error.kind) {
   ApiErrorKind.network => 'Keine Verbindung – wird später synchronisiert',
   ApiErrorKind.server => 'Serverfehler – wird später synchronisiert',
-  ApiErrorKind.unauthorized =>
-    'API-Key ungültig – bitte Einstellungen prüfen',
+  ApiErrorKind.unauthorized => 'API-Key ungültig – bitte Einstellungen prüfen',
   ApiErrorKind.notFound =>
     'Server nicht gefunden – bitte API-Adresse in den Einstellungen prüfen',
   ApiErrorKind.rejected => 'Vom Server abgelehnt: ${error.message}',
@@ -155,6 +154,7 @@ class _HomeState extends State<Home> {
                       itemCount: items.length,
                       itemBuilder: (_, index) => ShoppingitemCard(
                         items[index],
+                        key: ValueKey(items[index].localId),
                         removeItemFromList,
                         editItem,
                       ),

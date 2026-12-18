@@ -51,4 +51,26 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('ticking off fades the item out before it is removed', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    FlutterSecureStorage.setMockInitialValues({});
+    final settings = SettingsService();
+    final items = ShoppingitemService(createApi: () => null);
+    await items.addItem('Milch');
+    await tester.pumpWidget(App(settings: settings, items: items));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.shopping_cart));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Milch'), findsOneWidget);
+    expect(items.items, hasLength(1));
+
+    await tester.pumpAndSettle();
+    expect(find.text('Milch'), findsNothing);
+    expect(items.items, isEmpty);
+  });
 }
