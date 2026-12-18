@@ -145,13 +145,23 @@ class _HomeState extends State<Home> {
               child: ListenableBuilder(
                 listenable: service,
                 builder: (context, _) {
-                  final items = service.items;
+                  // The service keeps the server's order, oldest first.
+                  final items = service.items.reversed.toList();
                   return RefreshIndicator(
                     onRefresh: refresh,
                     child: ListView.builder(
                       // Pulling must work on a short or empty list, too.
                       physics: const AlwaysScrollableScrollPhysics(),
                       itemCount: items.length,
+                      // Keeps a card's state when its position changes.
+                      // Otherwise an item arriving during the fade-out would
+                      // cancel the delete.
+                      findChildIndexCallback: (key) {
+                        final index = items.indexWhere(
+                          (item) => ValueKey(item.localId) == key,
+                        );
+                        return index < 0 ? null : index;
+                      },
                       itemBuilder: (_, index) => ShoppingitemCard(
                         items[index],
                         key: ValueKey(items[index].localId),

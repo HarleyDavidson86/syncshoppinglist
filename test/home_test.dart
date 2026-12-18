@@ -73,4 +73,31 @@ void main() {
     expect(find.text('Milch'), findsNothing);
     expect(items.items, isEmpty);
   });
+
+  testWidgets('newest item is on top, adding does not cancel a fade-out', (
+    tester,
+  ) async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    FlutterSecureStorage.setMockInitialValues({});
+    final settings = SettingsService();
+    final items = ShoppingitemService(createApi: () => null);
+    await items.addItem('Milch');
+    await items.addItem('Brot');
+    await tester.pumpWidget(App(settings: settings, items: items));
+    await tester.pumpAndSettle();
+
+    double top(String name) => tester.getTopLeft(find.text(name)).dy;
+    expect(top('Brot'), lessThan(top('Milch')));
+
+    await tester.tap(find.byIcon(Icons.shopping_cart).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await items.addItem('Eier');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Brot'), findsNothing);
+    expect(items.items.map((item) => item.name), ['Milch', 'Eier']);
+    expect(top('Eier'), lessThan(top('Milch')));
+  });
 }
